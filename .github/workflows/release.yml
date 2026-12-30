@@ -1,8 +1,9 @@
 # AnKor fork: on tag v<upstream>-ankor.<N> build the play/release APK, sign it with the
 # fork's keystore (apksigner, outside Gradle) and attach it to a GitHub Release. The primary
-# host (NTFY_BASE_URL) and the canary ping key (HC_PING_KEY) are secrets too, so the public
-# tree carries nothing deployment-specific.
-# Obtainium on the phone installs from these releases.
+# host (NTFY_BASE_URL) and the UUID of the canary check (HC_CHECK_UUID) are secrets too, so the
+# public tree carries nothing deployment-specific.
+# The release is created as a DRAFT: inspect the APK, then publish it by hand. Obtainium on the
+# phone installs from the published releases.
 name: release
 
 on:
@@ -14,6 +15,9 @@ permissions:
 
 env:
   KEYSTORE_FILE: ${{ github.workspace }}/.keystores/ntfy-ankor.jks
+  # healthchecks.io `unique_key` of the check ntfy-android-canary: SHA-1 of the first 16 hex digits
+  # of its UUID. Not a secret; it proves that HC_CHECK_UUID is this check and no other.
+  CANARY_UNIQUE_KEY: 01948d821ae0210b2f9568575797b20515c89803
 
 jobs:
   release:
@@ -35,7 +39,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          HC_PING_KEY: ${{ secrets.HC_PING_KEY }}
+          HC_CHECK_UUID: ${{ secrets.HC_CHECK_UUID }}
           NTFY_BASE_URL: ${{ secrets.NTFY_BASE_URL }}
         run: |
           missing=0
@@ -43,8 +47,15 @@ jobs:
             if [ -z "${!v}" ]; then echo "::error::secret $v is missing"; missing=1; fi
           done
           [ "$missing" -eq 0 ] || exit 1
-          if [ -z "$HC_PING_KEY" ]; then
-            echo "::warning::HC_PING_KEY is empty: the canary topic is DISABLED in this build (messages on it show as normal notifications)"
+          if ! [[ "$HC_CHECK_UUID" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]]; then
+            echo "::error::HC_CHECK_UUID is missing or not a lowercase UUID"
+            exit 1
+          fi
+          hex=${HC_CHECK_UUID//-/}
+          unique_key=$(printf '%s' "${hex:0:16}" | sha1sum | cut -d' ' -f1)
+          if [ "$unique_key" != "$CANARY_UNIQUE_KEY" ]; then
+            echo "::error::HC_CHECK_UUID has the fingerprint $unique_key, expected $CANARY_UNIQUE_KEY (check ntfy-android-canary)"
+            exit 1
           fi
 
       - name: Write google-services.json and keystore from secrets
@@ -59,7 +70,7 @@ jobs:
 
       - name: Build play/release (unsigned)
         env:
-          HC_PING_KEY: ${{ secrets.HC_PING_KEY }}
+          HC_CHECK_UUID: ${{ secrets.HC_CHECK_UUID }}
           NTFY_BASE_URL: ${{ secrets.NTFY_BASE_URL }}
         run: ./gradlew --no-daemon assemblePlayRelease
 
@@ -99,11 +110,11 @@ jobs:
           sha256sum "$out" > "$out.sha256"
           echo "apk=$out" >> "$GITHUB_OUTPUT"
 
-      - name: Create GitHub Release
+      - name: Create draft GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
+          gh release create "$GITHUB_REF_NAME" --draft \
             --title "$GITHUB_REF_NAME" \
             --notes "AnKor fork build of ntfy-android (upstream base: $(cat UPSTREAM_BASE 2>/dev/null || echo unknown)). Install via Obtainium." \
             "${{ steps.sign.outputs.apk }}" "${{ steps.sign.outputs.apk }}.sha256"

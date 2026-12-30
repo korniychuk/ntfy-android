@@ -153,7 +153,7 @@ dependencies {
 // (upstream bumps versionCode/versionName above on every release; we derive ours from them).
 // Only the applicationId is renamed; the namespace and the Kotlin packages stay io.heckel.ntfy.
 // Bump ankorRelease for every fork release; the release tag is "v" + versionName.
-def ankorRelease = 4
+def ankorRelease = 5
 android.defaultConfig.applicationId = "pro.korniychuk.ntfy"
 android.defaultConfig.versionName = "${android.defaultConfig.versionName}-ankor.${ankorRelease}"
 android.defaultConfig.versionCode = android.defaultConfig.versionCode * 100 + ankorRelease
@@ -162,6 +162,6 @@ android.defaultConfig.versionCode = android.defaultConfig.versionCode * 100 + an
 // without it the build behaves exactly like upstream (ntfy.sh). Must match google-services.json.
 android.buildFeatures.resValues = true
 android.defaultConfig.resValue 'string', 'app_base_url', System.getenv('NTFY_BASE_URL') ?: 'https://ntfy.sh'
-// healthchecks.io ping key for the silent canary topic (see CanaryService). Injected by CI from
-// a secret; an empty key disables the canary and the app behaves exactly like upstream.
-android.defaultConfig.buildConfigField 'String', 'HC_PING_KEY', "\"${System.getenv('HC_PING_KEY') ?: ''}\""
+// UUID of the healthchecks.io check behind the silent canary topic (see CanaryService). Injected by
+// CI from a secret; an empty value disables the canary and the app behaves exactly like upstream.
+android.defaultConfig.buildConfigField 'String', 'HC_CHECK_UUID', "\"${System.getenv('HC_CHECK_UUID') ?: ''}\""

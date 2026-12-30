@@ -23,8 +23,9 @@ import java.util.concurrent.TimeUnit
  * FCM -> Play Services -> this app end to end. Disabled notifications hit the /fail endpoint,
  * so a silently revoked POST_NOTIFICATIONS permission alarms too.
  *
- * The ping key is a build-time secret ([BuildConfig.HC_PING_KEY]); an empty key disables the
- * feature entirely and canary messages fall through to the normal notification path.
+ * The UUID of this one check is injected at build time ([BuildConfig.HC_CHECK_UUID]); an empty
+ * value disables the feature entirely and canary messages fall through to the normal notification
+ * path. The value is readable in the published APK, so it must address this one check only.
  */
 class CanaryService(private val context: Context) {
     private val appBaseUrl = context.getString(R.string.app_base_url)
@@ -36,8 +37,8 @@ class CanaryService(private val context: Context) {
     fun handles(subscription: Subscription, notification: Notification): Boolean {
         if (notification.event != ApiService.EVENT_MESSAGE) return false
         if (subscription.topic != CANARY_TOPIC || subscription.baseUrl != appBaseUrl) return false
-        if (BuildConfig.HC_PING_KEY.isEmpty()) {
-            Log.w(TAG, "Canary message ${notification.id} received but HC_PING_KEY is empty; showing it as a normal notification")
+        if (BuildConfig.HC_CHECK_UUID.isEmpty()) {
+            Log.w(TAG, "Canary message ${notification.id} received but HC_CHECK_UUID is empty; showing it as a normal notification")
             return false
         }
         return true
@@ -71,12 +72,11 @@ class CanaryService(private val context: Context) {
         }
     }
 
-    private fun pingUrl(): String = "$HC_PING_BASE_URL/${BuildConfig.HC_PING_KEY}/$HC_CHECK_SLUG"
+    private fun pingUrl(): String = "$HC_PING_BASE_URL/${BuildConfig.HC_CHECK_UUID}"
 
     companion object {
         const val CANARY_TOPIC = "canary"
         private const val HC_PING_BASE_URL = "https://hc-ping.com"
-        private const val HC_CHECK_SLUG = "ntfy-android-canary"
         private const val PING_TIMEOUT_SECONDS = 20L
         private const val TAG = "NtfyCanary"
     }
